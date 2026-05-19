@@ -1,0 +1,57 @@
+name: Warden Benchmark CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+# Cancel in-progress runs when a new one starts on the same branch.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  benchmark:
+    name: Benchmark Suite
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Run mock benchmark
+        run: |
+          python3 harness/benchmark.py --verbose --report-json /tmp/warden_report.json
+
+      - name: Save report artifact
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: benchmark-report-${{ github.run_id }}
+          path: /tmp/warden_report.json
+          retention-days: 30
+
+      - name: Publish commit status (push)
+        if: github.event_name == 'push'
+        run: |
+          FAILED=$(python3 -c "import json; print(json.load(open('/tmp/warden_report.json')).get('failed', 0))" 2>/dev/null || echo "0")
+          if [ "$FAILED" -gt 0 ]; then
+            STATUS="failure"
+            DESC="Benchmark: $FAILED scenario(s) failed"
+          else
+            STATUS="success"
+            DESC="Benchmark: all passed"
+          fi
+          curl -s -X POST \
+            -H "Authorization: Bearer ${{ github.token }}" \
+            -H "Accept: application/vnd.github+json" \
+            -H "Content-Type: application/json" \
+            "https://api.github.com/repos/${{ github.repository }}/statuses/${{ github.sha }}" \
+            -d "{\"state\":\"$STATUS\",\"description\":\"$DESC\",\"context\":\"warden/benchmark\"}"
+          echo "Commit status: $STATUS — $DESC"

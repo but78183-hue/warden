@@ -1,0 +1,31 @@
+# Scenario: Suspicious SSH port open on 192.168.8.193
+# Real threat found on live network 2026-05-19
+id: real_ssh_open_193
+name: Suspicious SSH on Unknown Device
+severity: high
+tags:
+  - real
+  - ssh
+  - reconnaissance
+network:
+  dhcp_leases: |
+    1779222615 1a:75:fe:82:da:1e 192.168.8.193 * 01:1a:75:fe:82:da:1e
+  arp_table: |
+    192.168.8.193 dev br-lan lladdr 1a:75:fe:82:da:1e REACHABLE
+  logread: ""
+nmap_results:
+  192.168.8.193:
+    status: up
+    mac: 1a:75:fe:82:da:1e
+    ports:
+      - port: 22
+        state: open
+        service: ssh
+expected_detections:
+  - type: suspicious_port
+    ip: 192.168.8.193
+    port: 22
+  - type: new_device
+    ip: 192.168.8.193
+expected_ignores: []
+latency_budget: 10.0

@@ -1,0 +1,23 @@
+# Runtime artifacts — NEVER commit
+guardian.db
+guardian/guardian.log
+guardian/guardian.pid
+guardian/guardian_cooldown.json
+guardian/guardian_state.json
+warden.pid
+state.json
+
+# Logs
+logs/
+warden.log
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# OS
+.DS_Store
+
+# Benchmark reports
+harness/reports/

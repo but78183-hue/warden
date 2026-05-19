@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Warden Guardian</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: #0d1117;
+  color: #e6edf3;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Mono', monospace;
+  font-size: 14px;
+  min-height: 100vh;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 24px;
+  border-bottom: 1px solid #21262d;
+  background: #161b22;
+}
+
+header .dot {
+  width: 10px; height: 10px;
+  border-radius: 50%;
+  background: #3fb950;
+  animation: pulse 2s infinite;
+}
+header .dot.alert { background: #f85149; animation: none; }
+header .dot.warn  { background: #d29922; }
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.4; }
+}
+
+h1 { font-size: 16px; font-weight: 600; letter-spacing: 0.5px; }
+.ts { color: #7d8590; font-size: 12px; margin-left: auto; }
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  padding: 16px 24px;
+}
+
+.card {
+  background: #161b22;
+  border: 1px solid #21262d;
+  border-radius: 8px;
+  padding: 14px 18px;
+}
+.card .label { color: #7d8590; font-size: 11px; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 6px; }
+.card .value { font-size: 28px; font-weight: 700; color: #e6edf3; }
+.card .value.alert { color: #f85149; }
+.card .value.warn  { color: #d29922; }
+.card .value.ok    { color: #3fb950; }
+
+section { padding: 0 24px 16px; }
+section h2 { font-size: 13px; color: #7d8590; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 10px; padding-top: 16px; }
+
+.event-list { display: flex; flex-direction: column; gap: 6px; }
+
+.event {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 10px 14px;
+  background: #161b22;
+  border: 1px solid #21262d;
+  border-radius: 6px;
+  border-left: 3px solid transparent;
+}
+.event.alert { border-left-color: #f85149; }
+.event.warn  { border-left-color: #d29922; }
+.event.info  { border-left-color: #3fb950; }
+.event .time { color: #7d8590; font-size: 11px; white-space: nowrap; }
+.event .msg  { color: #e6edf3; font-size: 13px; }
+.event .type { color: #7d8590; font-size: 10px; margin-left: auto; white-space: nowrap; }
+
+.empty { color: #3fb950; padding: 20px 0; text-align: center; }
+
+.device-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.device {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 14px;
+  background: #161b22;
+  border: 1px solid #21262d;
+  border-radius: 6px;
+}
+.device .ip   { font-size: 15px; font-weight: 600; color: #79c0ff; }
+.device .mac  { font-size: 11px; color: #7d8590; }
+.device .host { font-size: 12px; color: #a5d6ff; }
+
+.alert-badge {
+  display: inline-block;
+  background: #f8514922;
+  color: #f85149;
+  border: 1px solid #f8514944;
+  border-radius: 12px;
+  padding: 2px 8px;
+  font-size: 11px;
+  margin-left: 8px;
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="dot" id="statusDot"></div>
+  <h1>🛡️ Warden Guardian</h1>
+  <span class="ts" id="ts">—</span>
+</header>
+
+<div class="cards">
+  <div class="card">
+    <div class="label">设备数</div>
+    <div class="value" id="deviceCount">—</div>
+  </div>
+  <div class="card">
+    <div class="label">总事件</div>
+    <div class="value" id="eventCount">—</div>
+  </div>
+  <div class="card">
+    <div class="label">最近告警</div>
+    <div class="value" id="lastAlert">—</div>
+  </div>
+  <div class="card">
+    <div class="label">状态</div>
+    <div class="value ok" id="statusText">运行中</div>
+  </div>
+</div>
+
+<section>
+  <h2>最近事件</h2>
+  <div class="event-list" id="eventList">
+    <div class="empty">暂无事件</div>
+  </div>
+</section>
+
+<section>
+  <h2>已知设备</h2>
+  <div class="device-list" id="deviceList">
+    <div class="empty">无设备记录</div>
+  </div>
+</section>
+
+<script>
+const REFRESH = 5000;
+
+function ts(str) {
+  try { return new Date(str).toLocaleString('zh-CN', {hour:'2-digit',minute:'2-digit',second:'2-digit'}); } catch { return str; }
+}
+
+async function load() {
+  // Status
+  try {
+    const r = await fetch('/api/status');
+    const d = await r.json();
+    document.getElementById('ts').textContent = '刷新: ' + ts(d.ts);
+    document.getElementById('deviceCount').textContent = d.device_count;
+    document.getElementById('eventCount').textContent = d.event_count;
+    const dot = document.getElementById('statusDot');
+    if (d.last_alert) {
+      dot.className = 'dot alert';
+      document.getElementById('statusText').textContent = '⚠ 告警';
+      document.getElementById('statusText').className = 'value warn';
+      document.getElementById('lastAlert').textContent = d.last_alert.type;
+      document.getElementById('lastAlert').className = 'value warn';
+    } else {
+      dot.className = 'dot';
+      document.getElementById('statusText').textContent = '正常';
+      document.getElementById('statusText').className = 'value ok';
+      document.getElementById('lastAlert').textContent = '无';
+      document.getElementById('lastAlert').className = 'value ok';
+    }
+  } catch(e) { console.error(e); }
+
+  // Events
+  try {
+    const r = await fetch('/api/events?limit=20');
+    const d = await r.json();
+    const el = document.getElementById('eventList');
+    if (!d.events || d.events.length === 0) {
+      el.innerHTML = '<div class="empty">✅ 暂无事件</div>';
+    } else {
+      el.innerHTML = d.events.map(e => `
+        <div class="event ${e.severity}">
+          <span class="time">${ts(e.ts)}</span>
+          <span class="msg">${e.message}${e.resolved ? ' <span style="color:#3fb950">[已处理]</span>' : ''}</span>
+          <span class="type">${e.type}</span>
+        </div>`).join('');
+    }
+  } catch(e) { console.error(e); }
+
+  // Devices
+  try {
+    const r = await fetch('/api/devices');
+    const d = await r.json();
+    const el = document.getElementById('deviceList');
+    if (!d.devices || d.devices.length === 0) {
+      el.innerHTML = '<div class="empty">无设备记录</div>';
+    } else {
+      el.innerHTML = d.devices.map(dev => `
+        <div class="device">
+          <span class="ip">${dev.ip}</span>
+          <span class="mac">${dev.mac || '?'}</span>
+          <span class="host">${dev.hostname || dev.vendor || ''}</span>
+        </div>`).join('');
+    }
+  } catch(e) { console.error(e); }
+}
+
+load();
+setInterval(load, REFRESH);
+</script>
+</body>
+</html>
